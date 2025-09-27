@@ -1,0 +1,286 @@
+results.html
+<!DOCTYPE html>
+<html lang="ur" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>کبوتر بازی رزلٹ</title>
+  <style>
+    :root{--accent:#2b9b4a;--muted:#f1f1f1;--text:#222}
+    body{font-family:Tahoma, "Noto Nastaliq Urdu", sans-serif;background:#fbfbfb;color:var(--text);margin:0;padding:18px}
+    header{background:var(--accent);color:#fff;padding:12px;border-radius:8px;margin-bottom:14px;text-align:center}
+    .wrap{max-width:960px;margin:0 auto}
+    .card{background:#fff;border-radius:8px;padding:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);margin-bottom:12px}
+    label{display:block;margin:6px 0 4px;font-weight:600}
+    input[type="text"], input[type="number"], select{width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;box-sizing:border-box}
+    .row{display:flex;gap:10px}
+    .col{flex:1}
+    .small{width:150px}
+    button{background:var(--accent);color:#fff;border:0;padding:8px 10px;border-radius:6px;cursor:pointer}
+    button.alt{background:#666}
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th,td{border:1px solid #e6e6e6;padding:8px;text-align:center}
+    th{background:#fafafa}
+    .actions button{margin:2px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    .muted{color:#666;font-size:13px}
+    .top-actions{display:flex;gap:8px;justify-content:space-between;align-items:center}
+    @media (max-width:720px){ .row{flex-direction:column} .small{width:100%} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header><h1 style="margin:0;font-size:20px">کبوتر بازی — رزلٹس اینڈ ٹائم ریکارڈ</h1></header>
+    <div class="card">
+      <div class="top-actions">
+        <div style="flex:1">
+          <div class="muted">نیا رزلٹ شامل کریں — "Record Start Now" یا "Record End Now" سے موجودہ وقت لگا دیں</div>
+        </div>
+        <div>
+          <button id="exportBtn" title="Export CSV">CSV ایکسپورٹ</button>
+        </div>
+      </div>
+      <form id="entryForm" onsubmit="return false;">
+        <div class="row" style="margin-top:8px">
+          <div class="col">
+            <label>پوزیشن (خالی چھوڑیں تو خود نمبر لگے گا)</label>
+            <input id="positionInput" type="number" min="1" placeholder="مثال: 1" />
+          </div>
+          <div class="col">
+            <label>کبوتر نمبر</label>
+            <input id="pigeonInput" type="text" placeholder="مثال: 727" required />
+          </div>
+          <div class="col">
+            <label>اسٹیٹس</label>
+            <select id="statusInput">
+              <option value="کامیاب">کامیاب</option>
+              <option value="ناکام">ناکام</option>
+              <option value="منتظر">منتظر</option>
+            </select>
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px;align-items:center">
+          <div class="col">
+            <label>Start Time</label>
+            <input id="startDisplay" type="text" placeholder="Start دکھائی جائے گی" readonly />
+            <input id="startISO" type="hidden" />
+          </div>
+          <div class="col">
+            <label>End Time</label>
+            <input id="endDisplay" type="text" placeholder="End دکھائی جائے گی" readonly />
+            <input id="endISO" type="hidden" />
+          </div>
+          <div class="small" style="display:flex;flex-direction:column;gap:6px">
+            <label>&nbsp;</label>
+            <button id="recordStartBtn" type="button">Record Start Now</button>
+            <button id="recordEndBtn" type="button" style="margin-top:6px">Record End Now</button>
+          </div>
+        </div>
+        <div class="controls">
+          <button id="addBtn" type="button">Add Result</button>
+          <button id="clearForm" type="button" class="alt">Clear</button>
+          <label style="margin-left:auto;display:flex;align-items:center;gap:8px">
+            <input id="hideTimes" type="checkbox" /> <span>Hide times</span>
+          </label>
+        </div>
+      </form>
+    </div>
+    <div class="card">
+      <div style="overflow:auto">
+        <table id="resultsTable">
+          <thead>
+            <tr>
+              <th>پوزیشن</th>
+              <th>کبوتر نمبر</th>
+              <th class="col-start">Start</th>
+              <th class="col-end">End</th>
+              <th class="col-duration">Duration</th>
+              <th>اسٹیٹس</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="muted">نوٹ: ڈیٹا آپ کے براؤزر میں محفوظ ہو گا (localStorage). اگر آپ چاہتے ہیں میں اسے آپ کے لیے ہوسٹ کر دوں یا فائل اپلوڈ کرنے میں مدد چاہیے تو بتائیں۔</div>
+  </div>
+<script>
+/* ====== Helpers ====== */
+function isoNow(){ return new Date().toISOString(); }
+function fmtLocal(iso){
+  if(!iso) return "";
+  let d = new Date(iso);
+  // پاکستانی اردو لوکل ڈسپلے (fallback simple)
+  try {
+    return d.toLocaleString('ur-PK', {hour12:false});
+  } catch(e){
+    // fallback YYYY-MM-DD HH:MM:SS
+    const z = n=>('0'+n).slice(-2);
+    return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+':'+z(d.getMinutes())+':'+z(d.getSeconds());
+  }
+}
+function humanDuration(ms){
+  if(ms==null || isNaN(ms)) return "";
+  if(ms < 0) ms = Math.abs(ms);
+  const sec = Math.floor(ms/1000);
+  const h = Math.floor(sec/3600);
+  const m = Math.floor((sec%3600)/60);
+  const s = sec%60;
+  return (h? h + "h ":"") + (m? m + "m ":"") + s + "s";
+}
+/* ====== Storage ====== */
+const STORAGE_KEY = 'pigeonResults_v1';
+let entries = [];
+let editingIndex = -1;
+/* ====== DOM ====== */
+const tbody = document.querySelector('#resultsTable tbody');
+const positionInput = document.getElementById('positionInput');
+const pigeonInput = document.getElementById('pigeonInput');
+const statusInput = document.getElementById('statusInput');
+const startDisplay = document.getElementById('startDisplay');
+const endDisplay = document.getElementById('endDisplay');
+const startISO = document.getElementById('startISO');
+const endISO = document.getElementById('endISO');
+const recordStartBtn = document.getElementById('recordStartBtn');
+const recordEndBtn = document.getElementById('recordEndBtn');
+const addBtn = document.getElementById('addBtn');
+const clearFormBtn = document.getElementById('clearForm');
+const exportBtn = document.getElementById('exportBtn');
+const hideTimesCheckbox = document.getElementById('hideTimes');
+function load(){
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if(raw) {
+    try { entries = JSON.parse(raw) } catch(e){ entries = [] }
+  } else entries = [];
+  render();
+}
+function save(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+}
+/* ====== UI Actions ====== */
+recordStartBtn.onclick = ()=>{
+  const iso = isoNow();
+  startISO.value = iso;
+  startDisplay.value = fmtLocal(iso);
+};
+recordEndBtn.onclick = ()=>{
+  const iso = isoNow();
+  endISO.value = iso;
+  endDisplay.value = fmtLocal(iso);
+};
+clearFormBtn.onclick = ()=>{
+  editingIndex = -1;
+  positionInput.value = '';
+  pigeonInput.value = '';
+  statusInput.value = 'کامیاب';
+  startISO.value = endISO.value = '';
+  startDisplay.value = endDisplay.value = '';
+  addBtn.textContent = 'Add Result';
+};
+addBtn.onclick = ()=>{
+  const pigeon = pigeonInput.value.trim();
+  if(!pigeon){ alert('کبوتر نمبر لکھیں'); return; }
+  let position = positionInput.value ? parseInt(positionInput.value) : null;
+  if(!position) position = entries.length + 1;
+  const status = statusInput.value;
+  const sISO = startISO.value || '';
+  const eISO = endISO.value || '';
+  let duration = null;
+  if(sISO && eISO){ duration = new Date(eISO) - new Date(sISO); }
+  const obj = { position, pigeon, status, startISO: sISO, endISO: eISO, duration };
+  if(editingIndex >= 0){
+    // update existing
+    entries[editingIndex] = obj;
+    editingIndex = -1;
+    addBtn.textContent = 'Add Result';
+  } else {
+    entries.push(obj);
+  }
+  // sort by position
+  entries.sort((a,b)=> (a.position||0) - (b.position||0));
+  save();
+  render();
+  clearFormBtn.click();
+};
+/* ====== Table render ====== */
+function render(){
+  tbody.innerHTML = '';
+  entries.forEach((row, i)=>{
+    const tr = document.createElement('tr');
+    const tdPos = document.createElement('td'); tdPos.textContent = row.position || (i+1);
+    const tdPigeon = document.createElement('td'); tdPigeon.textContent = row.pigeon;
+    const tdStart = document.createElement('td'); tdStart.className = 'col-start'; tdStart.textContent = fmtLocal(row.startISO);
+    const tdEnd = document.createElement('td'); tdEnd.className = 'col-end'; tdEnd.textContent = fmtLocal(row.endISO);
+    const tdDur = document.createElement('td'); tdDur.className = 'col-duration'; tdDur.textContent = (row.startISO && row.endISO) ? humanDuration(new Date(row.endISO)-new Date(row.startISO)) : '';
+    const tdStatus = document.createElement('td'); tdStatus.textContent = row.status;
+    const tdAct = document.createElement('td'); tdAct.className = 'actions';
+    const editBtn = document.createElement('button'); editBtn.textContent = 'Edit'; editBtn.className='alt';
+    editBtn.onclick = ()=>{
+      editingIndex = i;
+      positionInput.value = row.position;
+      pigeonInput.value = row.pigeon;
+      statusInput.value = row.status;
+      startISO.value = row.startISO || '';
+      endISO.value = row.endISO || '';
+      startDisplay.value = fmtLocal(row.startISO);
+      endDisplay.value = fmtLocal(row.endISO);
+      addBtn.textContent = 'Update';
+      window.scrollTo({top:0,behavior:'smooth'});
+    };
+    const delBtn = document.createElement('button'); delBtn.textContent = 'Delete'; delBtn.className='alt';
+    delBtn.onclick = ()=>{
+      if(confirm('کیا آپ واقعی یہ رزلٹ حذف کرنا چاہتے ہیں؟')) {
+        entries.splice(i,1); save(); render();
+      }
+    };
+    const recEndBtn = document.createElement('button'); recEndBtn.textContent = 'Record End Now';
+    recEndBtn.onclick = ()=>{
+      const iso = isoNow();
+      entries[i].endISO = iso;
+      entries[i].duration = new Date(iso) - (entries[i].startISO ? new Date(entries[i].startISO) : new Date(iso));
+      save(); render();
+    };
+    tdAct.appendChild(editBtn);
+    tdAct.appendChild(delBtn);
+    tdAct.appendChild(recEndBtn);
+    tr.appendChild(tdPos);
+    tr.appendChild(tdPigeon);
+    tr.appendChild(tdStart);
+    tr.appendChild(tdEnd);
+    tr.appendChild(tdDur);
+    tr.appendChild(tdStatus);
+    tr.appendChild(tdAct);
+    tbody.appendChild(tr);
+  });
+  applyHideTimes();
+}
+/* ====== Hide toggle ====== */
+hideTimesCheckbox.onchange = applyHideTimes;
+function applyHideTimes(){
+  const hide = hideTimesCheckbox.checked;
+  document.querySelectorAll('.col-start, .col-end, .col-duration').forEach(el=>{
+    el.style.display = hide ? 'none' : '';
+  });
+  // also hide headers
+  document.querySelectorAll('th.col-start, th.col-end, th.col-duration').forEach(th=>th.style.display = hide ? 'none' : '');
+}
+/* ====== Export CSV ====== */
+exportBtn.onclick = ()=>{
+  if(!entries.length){ alert('کوئی رزلٹ محفوظ نہیں'); return; }
+  const rows = [['Position','Pigeon','Start','End','Duration_seconds','Status']];
+  entries.forEach(r=>{
+    const dur = (r.startISO && r.endISO) ? Math.round((new Date(r.endISO)-new Date(r.startISO))/1000) : '';
+    rows.push([r.position, r.pigeon, r.startISO||'', r.endISO||'', dur, r.status]);
+  });
+  const csv = rows.map(r=> r.map(c=> `"${(''+c).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'pigeon-results.csv'; a.click();
+  URL.revokeObjectURL(url);
+};
+/* ====== Initialize ====== */
+load();
+</script>
+</body>
+</html>
